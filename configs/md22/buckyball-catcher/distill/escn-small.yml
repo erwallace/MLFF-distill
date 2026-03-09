@@ -1,7 +1,6 @@
 includes:
 - configs/md22/buckyball-catcher/escn-small.yml
 
-trainer: src.distill_trainer.DistillTrainer
 
 dataset:
   train:

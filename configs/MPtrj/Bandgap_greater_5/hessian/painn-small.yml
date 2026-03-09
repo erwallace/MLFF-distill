@@ -1,7 +1,6 @@
 includes:
 - configs/MPtrj/Bandgap_greater_5/painn/painn-small.yml
 
-trainer: src.distill_trainer.DistillTrainer
 
 dataset:
   train:

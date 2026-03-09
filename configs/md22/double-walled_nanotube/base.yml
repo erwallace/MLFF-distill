@@ -5,7 +5,6 @@ logger:
   entity: ishan-amin
   project: MD22_JMP
 
-trainer: ocp
 
 dataset:
   train:

@@ -1,7 +1,6 @@
 includes:
   - configs/slurm/premium.yml
 
-trainer: ocp
 
 logger: 
   name: wandb

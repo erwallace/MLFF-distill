@@ -1,113 +1,118 @@
 """
-Modified from fairchem: https://github.com/FAIR-Chem/fairchem/blob/main/src/fairchem/core/_cli.py
-To support NERSC Slurm job submission
+MLFF-distill: Knowledge Distillation for Machine Learning Force Fields.
 
-Copyright (c) Facebook, Inc. and its affiliates.
+Entry point for both teacher label generation and distillation training.
 
-This source code is licensed under the MIT license found in the
-LICENSE file in the root directory of this source tree.
+Usage:
+    # Generate teacher labels
+    python main.py --mode labels --config configs/labels_example.yml
+
+    # Train distillation
+    python main.py --mode train --config configs/MPtrj/Perovskites/hessian/gemnet-dT-small.yml
+
+    # Distributed training
+    torchrun --nproc_per_node=4 main.py --mode train --config configs/example.yml
 """
 
 from __future__ import annotations
 
-import copy
+import argparse
 import logging
-from typing import TYPE_CHECKING
+import os
 
-from submitit import AutoExecutor
-from submitit.helpers import Checkpointable, DelayedSubmission
-
-from fairchem.core.common.flags import flags
-from fairchem.core.common.utils import (
-    build_config,
-    create_grid,
-    new_trainer_context,
-    save_experiment_log,
-    setup_logging,
-)
-
-from src.models.gemnet_baseline import GemNetT
-from src.models.painn_baseline import PaiNN
-
-if TYPE_CHECKING:
-    import argparse
+import torch
+import yaml
 
 
-class Runner(Checkpointable):
-    def __init__(self) -> None:
-        self.config = None
+def load_config(config_path):
+    """Load YAML config with 'includes' support for config inheritance."""
+    with open(config_path) as f:
+        config = yaml.safe_load(f)
 
-    def __call__(self, config: dict) -> None:
-        with new_trainer_context(config=config) as ctx:
-            self.config = ctx.config
-            self.task = ctx.task
-            self.trainer = ctx.trainer
-            self.task.setup(self.trainer)
-            self.task.run()
+    # Handle includes (config inheritance)
+    if "includes" in config:
+        includes = config.pop("includes")
+        base_config = {}
+        repo_root = os.path.dirname(os.path.abspath(__file__))
+        for include_path in includes:
+            if not os.path.isabs(include_path):
+                # First try from repo root (configs usually reference from root)
+                candidate = os.path.join(repo_root, include_path)
+                if os.path.exists(candidate):
+                    include_path = candidate
+                else:
+                    # Fall back to relative to config file
+                    include_path = os.path.join(
+                        os.path.dirname(os.path.abspath(config_path)), include_path
+                    )
+            parent = load_config(include_path)
+            base_config = deep_merge(base_config, parent)
+        config = deep_merge(base_config, config)
 
-    def checkpoint(self, *args, **kwargs):
-        new_runner = Runner()
-        self.trainer.save(checkpoint_file="checkpoint.pt", training_state=True)
-        self.config["checkpoint"] = self.task.chkpt_path
-        self.config["timestamp_id"] = self.trainer.timestamp_id
-        if self.trainer.logger is not None:
-            self.trainer.logger.mark_preempting()
-        logging.info(
-            f'Checkpointing callback is triggered, checkpoint saved to: {self.config["checkpoint"]}, timestamp_id: {self.config["timestamp_id"]}'
-        )
-        return DelayedSubmission(new_runner, self.config)
+    return config
+
+
+def deep_merge(base, override):
+    """Deep merge two dicts, with override taking precedence."""
+    result = base.copy()
+    for key, value in override.items():
+        if key in result and isinstance(result[key], dict) and isinstance(value, dict):
+            result[key] = deep_merge(result[key], value)
+        else:
+            result[key] = value
+    return result
+
+
+def setup_distributed():
+    """Initialize distributed training if available."""
+    from fairchem.core.common import distutils
+
+    if "LOCAL_RANK" in os.environ:
+        distutils.setup(backend="nccl" if torch.cuda.is_available() else "gloo")
+        return True
+    return False
 
 
 def main():
-    """Run the main fairchem program."""
-    setup_logging()
+    parser = argparse.ArgumentParser(description="MLFF-distill")
+    parser.add_argument(
+        "--mode",
+        type=str,
+        required=True,
+        choices=["train", "labels"],
+        help="Mode: 'train' for distillation, 'labels' for teacher label generation",
+    )
+    parser.add_argument(
+        "--config", type=str, required=True, help="Path to config YAML file"
+    )
+    parser.add_argument(
+        "--checkpoint", type=str, default=None, help="Path to checkpoint to resume from"
+    )
+    args = parser.parse_args()
 
-    parser: argparse.ArgumentParser = flags.get_parser()
-    parser.add_argument("--nersc", action="store_true", help="Run with NERSC")
-    args: argparse.Namespace
-    override_args: list[str]
-    args, override_args = parser.parse_known_args()
-    config = build_config(args, override_args)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+    )
 
-    if args.timestamp_id is not None and len(args.identifier) == 0:
-        args.identifier = args.timestamp_id
+    config = load_config(args.config)
 
-    if args.submit:  # Run on cluster
-        slurm_add_params = config.get("slurm", None)  # additional slurm arguments
-        if args.nersc:
-            slurm_add_params["gpus"] = (
-                args.num_gpus * args.num_nodes
-            )  # total number of gpus, required for NERSC
-        configs = create_grid(config, args.sweep_yml) if args.sweep_yml else [config]
+    if args.checkpoint:
+        config["checkpoint"] = args.checkpoint
 
-        logging.info(f"Submitting {len(configs)} jobs")
-        executor = AutoExecutor(folder=args.logdir / "%j", slurm_max_num_timeout=3)
-        executor.update_parameters(
-            name=args.identifier,
-            # mem_gb=args.slurm_mem,
-            timeout_min=args.slurm_timeout * 60,
-            # slurm_partition=args.slurm_partition,
-            gpus_per_node=args.num_gpus,
-            cpus_per_task=(config["optim"]["num_workers"] + 1),
-            tasks_per_node=(args.num_gpus),
-            nodes=args.num_nodes,
-            slurm_additional_parameters=slurm_add_params,
-        )
-        if not args.nersc:
-            executor.update_parameters(
-                mem_gb=args.slurm_mem,
-                slurm_partition=args.slurm_partition,
-            )
-        for config in configs:
-            config["slurm"] = copy.deepcopy(executor.parameters)
-            config["slurm"]["folder"] = str(executor.folder)
-        jobs = executor.map_array(Runner(), configs)
-        logging.info(f"Submitted jobs: {', '.join([job.job_id for job in jobs])}")
-        log_file = save_experiment_log(args, jobs, configs)
-        logging.info(f"Experiment log saved to: {log_file}")
+    is_distributed = setup_distributed()
 
-    else:  # Run locally
-        Runner()(config)
+    if args.mode == "train":
+        from src.distill_trainer import train
+        train(config)
+
+    elif args.mode == "labels":
+        from src.generate_labels import main as generate_labels_main
+        generate_labels_main()
+
+    if is_distributed:
+        from fairchem.core.common import distutils
+        distutils.cleanup()
 
 
 if __name__ == "__main__":

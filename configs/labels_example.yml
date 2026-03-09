@@ -1,0 +1,26 @@
+# Example config for teacher label generation
+# Usage: python main.py --mode labels --config configs/labels_example.yml
+
+teacher:
+  # Option 1: Use a pretrained model from HuggingFace (UMA, eSEN, etc.)
+  pretrained_model: uma-s-1p1
+
+  # Option 2: Use a local checkpoint file
+  # checkpoint_path: /path/to/teacher_checkpoint.pt
+
+dataset:
+  teacher_labels_folder: data/labels/example_labels
+
+  train:
+    src: data/MPtrj/MPtrj_separated_all_splits/Perovskites_noIons/train
+
+  val:
+    src: data/MPtrj/MPtrj_separated_all_splits/Perovskites_noIons/val
+
+  label_force_batch_size: 8
+  label_jac_batch_size: 2
+  vectorize_teach_jacs: True
+  train_on_free_atoms: True
+  num_workers: 4
+
+otf_graph: True

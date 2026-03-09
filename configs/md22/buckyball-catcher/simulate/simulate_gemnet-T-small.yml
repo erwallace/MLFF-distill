@@ -1,6 +1,5 @@
 includes:
 - configs/md22/buckyball-catcher/gemnet-T-small.yml
-trainer: ocp
 MODELPATH: /data/shared/ishan_stuff/student_checkpoints/undistilled/md22
 run_name: 2024-11-08-17-57-20-gemTSmall-buckyball-correctenergynorm
 init_data_idx: 10

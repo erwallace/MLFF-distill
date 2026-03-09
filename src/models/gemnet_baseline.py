@@ -20,17 +20,18 @@ from torch_sparse import SparseTensor
 
 from fairchem.core.common.registry import registry
 from fairchem.core.common.utils import conditional_grad
-from fairchem.core.models.base import BackboneInterface, GraphModelMixin, HeadInterface
+from fairchem.core.models.base import BackboneInterface, HeadInterface
 from fairchem.core.modules.scaling.compat import load_scales_compat
 
-from fairchem.core.models.gemnet.layers.atom_update_block import OutputBlock
-from fairchem.core.models.gemnet.layers.base_layers import Dense
-from fairchem.core.models.gemnet.layers.efficient import EfficientInteractionDownProjection
-from fairchem.core.models.gemnet.layers.embedding_block import AtomEmbedding, EdgeEmbedding
-from fairchem.core.models.gemnet.layers.interaction_block import InteractionBlockTripletsOnly
-from fairchem.core.models.gemnet.layers.radial_basis import RadialBasis
-from fairchem.core.models.gemnet.layers.spherical_basis import CircularBasisLayer
-from fairchem.core.models.gemnet.utils import inner_product_normalized, mask_neighbors, ragged_range, repeat_blocks
+from src.models.vendored.base import GraphModelMixin
+from src.models.vendored.gemnet.layers.atom_update_block import OutputBlock
+from src.models.vendored.gemnet.layers.base_layers import Dense
+from src.models.vendored.gemnet.layers.efficient import EfficientInteractionDownProjection
+from src.models.vendored.gemnet.layers.embedding_block import AtomEmbedding, EdgeEmbedding
+from src.models.vendored.gemnet.layers.interaction_block import InteractionBlockTripletsOnly
+from src.models.vendored.gemnet.layers.radial_basis import RadialBasis
+from src.models.vendored.gemnet.layers.spherical_basis import CircularBasisLayer
+from src.models.vendored.gemnet.utils import inner_product_normalized, mask_neighbors, ragged_range, repeat_blocks
 
 
 @registry.register_model("gemnet_t_baseline")

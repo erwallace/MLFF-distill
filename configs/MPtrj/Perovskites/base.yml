@@ -4,8 +4,6 @@ logger:
   name: wandb
   project: MPtrj-Energy-FINAL
 
-trainer: ocp
-
 dataset:
   train:
     no_shuffle: True

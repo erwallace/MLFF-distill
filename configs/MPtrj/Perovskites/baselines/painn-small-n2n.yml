@@ -1,7 +1,6 @@
 includes:
 - configs/MPtrj/Perovskites/painn/painn-small.yml
 
-trainer: src.distill_trainer.DistillTrainer
 
 dataset:
   train:

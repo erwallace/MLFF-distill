@@ -1,7 +1,6 @@
 includes:
 - configs/md22/double-walled_nanotube/escn-small.yml
 
-trainer: src.distill_trainer.DistillTrainer
 
 dataset:
   train:

@@ -1,7 +1,6 @@
 includes:
 - configs/SPICE/solvated_amino_acids/painn/painn-small.yml
 
-trainer: src.distill_trainer.DistillTrainer
 
 dataset:
   train:

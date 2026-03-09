@@ -1,6 +1,5 @@
 # Example config for training models for arbitrary outputs.
 
-trainer: ocp
 
 dataset:
   train:
